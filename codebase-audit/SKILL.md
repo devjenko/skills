@@ -60,7 +60,7 @@ If Node is not available, keep the files by hand in the formats in [references/t
 - **Auditing records and fixing changes.** An audit session does not edit code, except the cleanups the user opted into (see *Audit a phase*).
 - **A fix never turns a passing check red.** The baseline from P0 is the bar.
 - **Ask before** you remove a feature, change UX or a workflow, change the database schema or data, touch authentication or permissions, change a business rule, upgrade a major dependency, move many files, or delete untracked files (they have no git history, so they cannot be restored). Issues like these carry `approval: needed`.
-- **Do not commit, push, or open a pull request unless the user asks.** Before changing code, create a branch if you are on the default branch.
+- **Do not commit, push, or open a pull request unless the user asks.** *Pull requests* says when to offer one. Before changing code, create a branch if you are on the default branch.
 - **Other work may be in progress.** Check `git status`, never revert changes you did not make, and leave files that someone is in the middle of changing.
 - **Write state as you go.** Record each issue as soon as you find it. Mark files after every file or every few files. Update the Next note before the context gets long. A reset then loses a few files of work at most.
 - **Spend tokens on code, not bookkeeping.** Never read PLAN.md or ISSUES.md whole; use `status`, `next`, `list` and `show`. To edit a hand-written section of PLAN.md, run `grep -n '^## ' audit/PLAN.md` and read only that range. Read each source file once per audit and apply the whole checklist in that one pass. Use tools for questions about the whole repository, such as unused exports or duplicate blocks. Check folders of similar data or asset files together as a group.
@@ -188,25 +188,44 @@ Record what you find, then run `audit note`.
    6. the remaining Medium issues;
    7. Low issues.
 
-   Each batch names its issue IDs, whether it needs approval, and how it is verified.
+   Each batch names its issue IDs, whether it needs approval, and how it is verified. Each batch becomes one pull request (see *Pull requests*).
 8. Run `audit phase Final done` and report to the user.
 
 ## Fix issues
 
 1. **Choose.** Work on what the user named. Otherwise take the next batch in the Fix plan, or use `audit list`. A bug or security fix is one root cause per change. A mechanical kind, such as comments or dead code in one area, is one batch.
 2. **Approval.** If the issue says `approval: needed`, or the fix falls under *Ask before*, ask first. Give the issue ID and the trade-off, unless the user already approved it in this conversation.
-3. **Branch.** If you are on the default branch, create a branch for the batch, following the project's branch naming if it has one.
+3. **Branch.** Give each pull request its own branch, made from the latest default branch and named the way the project names branches (see *Pull requests*). For work not yet headed for a pull request, at least leave the default branch first.
 4. **Confirm.** Run `audit show <id>`. Find the code by its symbol, because line numbers drift. If the problem no longer exists, close it with `audit close <id> wontfix "Not reproduced <date>: <why>"`.
 5. **Protect the behavior.** If no test covers the behavior you are about to touch and the change is not purely mechanical, first write a small test that passes on the current code. The fix then proves it changed only what it meant to.
 6. **Change.** Make the smallest change that fixes the root cause, following the project's conventions. Do not refactor anything else on the way. A new problem you notice becomes a new issue.
 7. **Verify.** Do what the issue's Verify says. Run the targeted tests, plus the typechecker and the linter on the changed files. At the end of a batch, run every verify command in Profile; the results must be at least as good as the Baseline. For UI changes, run the app and look at it at phone, tablet and desktop widths. For deletions, follow the safe-deletion steps in the checklist. For dependency or config changes, build and run the full test suite.
-8. **Record.** Run `audit close <id> fixed "<what changed>; verified by <what you ran>"`. Run `audit sync` if files were added, removed or moved. If a scan found the issue, re-run that scan. Update the Fix plan when a batch is done, and run `audit note`.
+8. **Ship.** If this fix reached one of the points in *Pull requests*, offer the pull request now.
+9. **Record.** Run `audit close <id> fixed "<what changed>; verified by <what you ran>; PR #<n>"`, leaving out the PR when there is none yet. Run `audit sync` if files were added, removed or moved. If a scan found the issue, re-run that scan. Update the Fix plan when a batch is done, and run `audit note`.
+
+## Pull requests
+
+An audit phase only records problems. It changes no behavior, so finishing a phase is not a reason for a pull request in itself. Pull requests follow the fixes, in three kinds:
+
+| Kind | Contents | When to offer it |
+| --- | --- | --- |
+| Urgent fix | One Critical or High security issue or bug: one root cause | As soon as it is fixed and verified, in the middle of a phase if need be. Do not wait for the Final phase. |
+| Fix batch | One batch from the Fix plan, such as dead code in one area or missing indexes | When the batch is done and every verify command is at least as good as the Baseline |
+| Audit record | `audit/` plus the comment and unused-import cleanups done during review | At the end of every two or three phases, or sooner once the cleanups touch more than about 30 files, and at the end of the Final phase |
+
+Ask the user before each pull request, unless they have said to open them without asking. Then:
+
+1. **Isolate it.** Branch from the latest default branch, never from the audit branch (`git fetch`, then a new branch from the remote default). The working tree may hold the user's own uncommitted work, so build the pull request in a separate `git worktree` and copy or apply only the files of this fix. Never sweep the user's changes into it.
+2. **Verify on that branch.** Run the issue's Verify and the verify commands in Profile there, not only in the main checkout. A fresh checkout can fail where the main checkout passes, for example when files are gitignored.
+3. **Check what merging does.** Find out what merging deploys: auto-deploy on merge, migrations in the build command, or cron jobs. Record it in Profile. When a merge changes production (a migration, a data fix or a config change), say so in the pull request and in your message to the user.
+4. **Describe it** in the project's PR style: the problem, the changes, what merging deploys, and the testing, including anything not verified. Follow the project's rules on attribution footers.
+5. **Record it.** Put the pull request number in the issue's close note (step 9 of *Fix issues*) or in the Fix plan for a batch. If the same changes are still uncommitted on the audit branch, say in the Next note that those files need syncing after the merge.
 
 ## Report at the end of every session
 
 Tell the user:
 
-- what this session covered: the phase and the number of files, or the issues fixed;
+- what this session covered: the phase and the number of files, or the issues fixed, and any pull requests opened;
 - the issues found, by severity, naming the worst ones;
 - for fixes: what you verified, and how;
 - what you could not verify;
