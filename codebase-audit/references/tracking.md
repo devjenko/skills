@@ -85,6 +85,7 @@ EOF
 - **verify**: how to prove the fix works and nothing else broke: the test to add, the command to run, the screen to check.
 - **impact** (optional): what improves.
 - **effort** (`S`, `M` or `L`), **approval** (`not needed`, or `needed: <reason>`), and **phase** (defaults to the current phase).
+- **questions** (optional): what only the user can tell you before this can be fixed correctly. Examples: whether today's behavior is intended, which of two fixes they want, what production holds. Number them, give the options where there are any, and set `approval: needed`. The fix session asks these first (see *The user decides* in SKILL.md), and the answers go into the issue with `append`.
 
 **Mechanical issues** list every location in one issue per kind per phase:
 
@@ -109,7 +110,7 @@ Use the same sections and formats.
   **Where:** … · **Phase:** … · **Found:** YYYY-MM-DD · **Effort:** … · **Approval:** …
   ```
 
-  Then come the **Problem.**, **Fix.**, **Verify.** and **Impact.** paragraphs.
+  Then come the **Problem.**, **Questions for the user.** (only when there are any), **Fix.**, **Verify.** and **Impact.** paragraphs.
 - **Closing** moves the issue to `## Fixed` or `## Won't fix` as one line:
 
   ```markdown

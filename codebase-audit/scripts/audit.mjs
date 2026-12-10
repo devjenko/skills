@@ -42,6 +42,7 @@ const ISSUE_FIELDS = [
   "effort",
   "approval",
   "problem",
+  "questions",
   "fix",
   "verify",
   "impact",
@@ -1056,6 +1057,7 @@ function renderIssue(id, f) {
     `**Where:** ${f.where.trim()} · **Phase:** ${f.phase.trim()} · **Found:** ${today()} · **Effort:** ${f.effort.trim()} · **Approval:** ${f.approval.trim()}`,
     "",
     ...block("Problem", f.problem),
+    ...block("Questions for the user", f.questions),
     ...block("Fix", f.fix),
     ...block("Verify", f.verify),
     ...block("Impact", f.impact),
@@ -1064,7 +1066,7 @@ function renderIssue(id, f) {
 
 function cmdIssue() {
   const usage = `Usage: pipe the issue on stdin, one "field: value" per line; a value continues on the lines below it.
-Required: ${REQUIRED_FIELDS.join(", ")}. Optional: phase (default: the current phase), effort (S, M or L; default M), approval (default "not needed"), impact.
+Required: ${REQUIRED_FIELDS.join(", ")}. Optional: phase (default: the current phase), effort (S, M or L; default M), approval (default "not needed"), questions (what only the user can answer), impact.
 Severities: ${SEVERITIES.join(", ")}. Categories: ${CATEGORIES.join(", ")}.`;
   const f = parseFields(readStdin(usage));
   const missing = REQUIRED_FIELDS.filter((k) => !f[k]);

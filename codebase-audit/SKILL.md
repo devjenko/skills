@@ -59,6 +59,7 @@ If Node is not available, keep the files by hand in the formats in [references/t
 - **Know the installed versions.** When a framework or library is newer than what you know, read its bundled docs or upgrade guide before you call a pattern wrong. Flagging current APIs as mistakes wastes the user's time.
 - **Auditing records and fixing changes.** An audit session does not edit code, except the cleanups the user opted into (see *Audit a phase*).
 - **A fix never turns a passing check red.** The baseline from P0 is the bar.
+- **The user decides, and you never assume.** See *The user decides* below. It applies in every mode.
 - **Ask before** you remove a feature, change UX or a workflow, change the database schema or data, touch authentication or permissions, change a business rule, upgrade a major dependency, move many files, or delete untracked files (they have no git history, so they cannot be restored). Issues like these carry `approval: needed`.
 - **Do not commit, push, or open a pull request unless the user asks.** *Pull requests* says when to offer one. Before changing code, create a branch if you are on the default branch.
 - **Other work may be in progress.** Check `git status`, never revert changes you did not make, and leave files that someone is in the middle of changing.
@@ -66,6 +67,30 @@ If Node is not available, keep the files by hand in the formats in [references/t
 - **Spend tokens on code, not bookkeeping.** Never read PLAN.md or ISSUES.md whole; use `status`, `next`, `list` and `show`. To edit a hand-written section of PLAN.md, run `grep -n '^## ' audit/PLAN.md` and read only that range. Read each source file once per audit and apply the whole checklist in that one pass. Use tools for questions about the whole repository, such as unused exports or duplicate blocks. Check folders of similar data or asset files together as a group.
 - **Findings are claims, so verify them.** Tool output and a single grep are leads, not proof. Give each finding the severity of its real impact, not its worst theoretical one.
 - **No subagents** unless the user asks for them (see the last section).
+
+## The user decides
+
+The user knows what the code cannot show: who uses each feature, what production holds, what was meant, and what is about to change. A fix built on a guess can pass every check and still be wrong. So:
+
+- **Never assume.** If the code, the docs and the user's own words do not settle the intended behavior, the scope or the right trade-off, that is a question for the user, not a default for you to pick.
+- **The user makes every decision that is theirs.** That covers:
+  - everything under *Ask before*;
+  - every choice between reasonable fixes;
+  - every trade-off between two behaviors;
+  - whether a finding is a bug at all, or intended.
+
+  Lay out the options and what each one changes, give your recommendation, and wait for the answer. Never pick one to keep moving.
+- **Grill before you fix.** Before you change code for an issue, interview the user until you could explain the fix and its consequences back to them with no gaps. Cover:
+  - **intent:** what should happen, and whether today's behavior was deliberate;
+  - **reach:** the users, roles, devices, production data, other services and scheduled jobs it touches;
+  - **edge cases:** the failure modes and unusual cases they care about;
+  - **constraints:** deadlines, deploys, migrations, and anything that must not change;
+  - **done:** how they will judge the fix correct.
+
+  Ask a few focused questions at a time, with concrete options where you can. Follow up on vague or partial answers. Stop when nothing material is open. Do not re-ask what the user already answered in this conversation or what the issue already records. For a purely mechanical batch, such as deleting comments or unused imports, confirming the scope once is enough.
+- **Ask during the audit too.** If a finding depends on intent you cannot see (a check that looks bypassable, a feature that looks unused, a rule that looks wrong), do not settle its severity or its fix by guessing. Record what you need to know in the issue's `questions:` field. Raise the open questions at the end of the session, so the audit does not stall.
+- **Record the answers.** Add each answer to its issue with `audit append`, dated and in the user's words where they matter. When an answer changes the fix, append the revised steps too and say they replace the original Fix. A later session then has the context and does not ask again.
+- **What stays yours:** small implementation details for which the codebase already has an obvious convention.
 
 ## Pick the mode
 
@@ -91,6 +116,8 @@ If Node is not available, keep the files by hand in the formats in [references/t
    - which areas or concerns to prioritize;
    - what is off limits;
    - whether to apply safe cleanups while reviewing. These are comment deletion and unused imports, nothing else. Recommend yes: it avoids reading every file a second time.
+
+   Then grill the user for the context the code cannot give: who uses the app and on what devices; where production runs and what merging deploys; what data in production must never be touched; the parts they already know are fragile or wrong; what is changing soon; and any rule or behavior that looks odd but is intended. Follow up until the answers are specific.
 
    Record the answers in Profile. Skip anything the user has already said.
 6. Run `audit note` with the first step of P0, then start P0.
@@ -157,7 +184,7 @@ Repeat until the phase is done:
    - Run `grep -F "<path>" audit/scans/*` to see the tool leads for it.
    - Follow the data flow as far as you need to judge it: the files it imports, and its callers (grep for its exports).
    - Go through every section of [references/checklist.md](references/checklist.md) in this one pass. The security and performance sections point to their own references.
-3. **Record each finding** right away with `audit issue`. Give each root cause its own issue. Repeats of one mechanical kind within a phase, such as comments to delete, unused imports, or leftover debug logging, go in one issue per kind per phase. When you find more of the same kind, add the locations with `audit append`. This keeps ISSUES.md readable and turns each kind into a natural fix batch. How to write a good issue: [references/tracking.md](references/tracking.md).
+3. **Record each finding** right away with `audit issue`. Give each root cause its own issue. Repeats of one mechanical kind within a phase, such as comments to delete, unused imports, or leftover debug logging, go in one issue per kind per phase. When you find more of the same kind, add the locations with `audit append`. This keeps ISSUES.md readable and turns each kind into a natural fix batch. When the right fix, or whether it is a problem at all, depends on something only the user knows, put those questions in the issue's `questions:` field and set `approval: needed` (see *The user decides*). How to write a good issue: [references/tracking.md](references/tracking.md).
 4. Run `audit mark <files> --issues <ids>`.
 5. Every few files, run `audit note` with where you are and anything in flight.
 
@@ -194,11 +221,11 @@ Record what you find, then run `audit note`.
 ## Fix issues
 
 1. **Choose.** Work on what the user named. Otherwise take the next batch in the Fix plan, or use `audit list`. A bug or security fix is one root cause per change. A mechanical kind, such as comments or dead code in one area, is one batch.
-2. **Approval.** If the issue says `approval: needed`, or the fix falls under *Ask before*, ask first. Give the issue ID and the trade-off, unless the user already approved it in this conversation.
+2. **Grill, then get the decision.** Before any code changes, interview the user about this issue as *The user decides* describes. Start with the questions in the issue's `questions:` field, then everything else you would otherwise have to guess. If the issue says `approval: needed`, or the fix falls under *Ask before*, also lay out the options and their trade-offs, and wait for the user's choice. Record the answers and the decision with `audit append` before you start. If an answer shows the issue is wrong or not wanted, close it as `wontfix` with the reason.
 3. **Branch.** Give each pull request its own branch, made from the latest default branch and named the way the project names branches (see *Pull requests*). For work not yet headed for a pull request, at least leave the default branch first.
 4. **Confirm.** Run `audit show <id>`. Find the code by its symbol, because line numbers drift. If the problem no longer exists, close it with `audit close <id> wontfix "Not reproduced <date>: <why>"`.
 5. **Protect the behavior.** If no test covers the behavior you are about to touch and the change is not purely mechanical, first write a small test that passes on the current code. The fix then proves it changed only what it meant to.
-6. **Change.** Make the smallest change that fixes the root cause, following the project's conventions. Do not refactor anything else on the way. A new problem you notice becomes a new issue.
+6. **Change.** Make the smallest change that fixes the root cause in the way the user chose, following the project's conventions. Do not refactor anything else on the way. A new problem you notice becomes a new issue. If something comes up mid-fix that the answers did not cover, stop and ask; do not fill the gap yourself.
 7. **Verify.** Do what the issue's Verify says. Run the targeted tests, plus the typechecker and the linter on the changed files. At the end of a batch, run every verify command in Profile; the results must be at least as good as the Baseline. For UI changes, run the app and look at it at phone, tablet and desktop widths. For deletions, follow the safe-deletion steps in the checklist. For dependency or config changes, build and run the full test suite.
 8. **Ship.** If this fix reached one of the points in *Pull requests*, offer the pull request now.
 9. **Record.** Run `audit close <id> fixed "<what changed>; verified by <what you ran>; PR #<n>"`, leaving out the PR when there is none yet. Run `audit sync` if files were added, removed or moved. If a scan found the issue, re-run that scan. Update the Fix plan when a batch is done, and run `audit note`.
@@ -229,13 +256,14 @@ Tell the user:
 - the issues found, by severity, naming the worst ones;
 - for fixes: what you verified, and how;
 - what you could not verify;
+- the questions and decisions waiting on the user, each with its issue ID, the options and your recommendation;
 - what comes next.
 
 Raise Critical security findings the moment you find them, not at the end.
 
 ## If the user asks for agents
 
-Do this only when the user's message asks for subagents. Split the work by phase. Each agent reviews its files with this skill's checklist and returns its findings as text, with file paths and evidence. Only you, the lead, run `audit issue`, `mark` and `close`, so the files never get conflicting writes and IDs stay unique. Spot-check each agent's findings before you record them.
+Do this only when the user's message asks for subagents. Split the work by phase. Each agent reviews its files with this skill's checklist and returns its findings as text, with file paths and evidence, plus the questions it could not answer from the code. Agents never decide for the user and never question the user directly; the lead asks. Only you, the lead, run `audit issue`, `mark` and `close`, so the files never get conflicting writes and IDs stay unique. Spot-check each agent's findings before you record them.
 
 ## References
 
