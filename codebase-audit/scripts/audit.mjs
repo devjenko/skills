@@ -7,6 +7,7 @@ const DIR = "audit";
 const PLAN = `${DIR}/PLAN.md`;
 const ISSUES = `${DIR}/ISSUES.md`;
 const SCANS = `${DIR}/scans`;
+const IGNORE = `${DIR}/.gitignore`;
 const ID_PREFIX = "CA-";
 const SEVERITIES = ["critical", "high", "medium", "low"];
 const CATEGORIES = [
@@ -46,6 +47,15 @@ const ISSUE_FIELDS = [
   "fix",
   "verify",
   "impact",
+];
+const ONE_LINE_FIELDS = [
+  "title",
+  "severity",
+  "category",
+  "where",
+  "phase",
+  "effort",
+  "approval",
 ];
 const REQUIRED_FIELDS = [
   "title",
@@ -110,11 +120,64 @@ function read(file) {
   return fs.readFileSync(file, "utf8");
 }
 
+function fenceTracker() {
+  let fence = null;
+  const step = (line) => {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (marker) {
+      if (!fence) fence = marker[1][0];
+      else if (marker[1][0] === fence) fence = null;
+      return "fence";
+    }
+    return fence ? "code" : "text";
+  };
+  return { step, isOpen: () => fence !== null };
+}
+
+function fences(lines) {
+  const tracker = fenceTracker();
+  const kinds = lines.map((line) => tracker.step(line));
+  return { kinds, unclosed: tracker.isOpen() };
+}
+
+function squeezeBlankLines(text) {
+  const lines = text.trimEnd().split("\n");
+  const { kinds } = fences(lines);
+  const kept = [];
+  lines.forEach((line, i) => {
+    if (line === "" && kinds[i] === "text" && kept.at(-1) === "") return;
+    kept.push(line);
+  });
+  return `${kept.join("\n")}\n`;
+}
+
 function write(file, text) {
-  const tidy = `${text.replace(/\n{3,}/g, "\n\n").trimEnd()}\n`;
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, tidy);
+  fs.writeFileSync(tmp, squeezeBlankLines(text));
   fs.renameSync(tmp, file);
+}
+
+function requireSafeMarkdown(text, what) {
+  const lines = text.split("\n");
+  const { kinds, unclosed } = fences(lines);
+  if (unclosed)
+    fail(
+      `${what} opens a code block it never closes. Close every ${"```"} or ~~~ block, then try again. Nothing was written.`,
+    );
+  const heading = lines.find(
+    (line, i) => kinds[i] === "text" && /^#{1,6} /.test(line),
+  );
+  if (heading)
+    fail(
+      `${what} has a Markdown heading outside a code block: "${heading}". Headings split ISSUES.md into the wrong sections. Use bold text, or put the line in a code block. Nothing was written.`,
+    );
+}
+
+function ignoreScans() {
+  const current = fs.existsSync(IGNORE) ? fs.readFileSync(IGNORE, "utf8") : "";
+  if (current.split("\n").some((line) => line.trim() === "scans/")) return;
+  const separator = current && !current.endsWith("\n") ? "\n" : "";
+  fs.writeFileSync(IGNORE, `${current}${separator}scans/\n`);
 }
 
 function readStdin(usage) {
@@ -186,6 +249,10 @@ function escapeRegExp(text) {
 
 function globToRegExp(glob) {
   const g = glob.endsWith("/") ? `${glob}**` : glob;
+  return new RegExp(`^${globPattern(g)}$`);
+}
+
+function globPattern(g) {
   let re = "";
   for (let i = 0; i < g.length; i++) {
     const c = g[i];
@@ -206,14 +273,14 @@ function globToRegExp(glob) {
       re += `(?:${g
         .slice(i + 1, end)
         .split(",")
-        .map(escapeRegExp)
+        .map(globPattern)
         .join("|")})`;
       i = end;
     } else {
       re += escapeRegExp(c);
     }
   }
-  return new RegExp(`^${re}$`);
+  return re;
 }
 
 function globBase(glob) {
@@ -231,15 +298,9 @@ function groupKey(file, base) {
 
 function headings(lines) {
   const found = [];
-  let fence = null;
+  const { kinds } = fences(lines);
   lines.forEach((line, i) => {
-    const marker = /^\s*(`{3,}|~{3,})/.exec(line);
-    if (marker) {
-      if (!fence) fence = marker[1][0];
-      else if (marker[1][0] === fence) fence = null;
-      return;
-    }
-    if (fence) return;
+    if (kinds[i] !== "text") return;
     const m = /^(#{1,6}) (.*)$/.exec(line);
     if (m) found.push({ index: i, level: m[1].length, text: m[2].trim() });
   });
@@ -531,6 +592,7 @@ function refreshPlan(text, issuesText) {
 }
 
 function saveAll(planText, issuesText) {
+  ignoreScans();
   const issues = issuesText === null ? null : refreshIssues(issuesText);
   if (planText !== null) write(PLAN, refreshPlan(planText, issues));
   if (issues !== null) write(ISSUES, issues);
@@ -609,6 +671,7 @@ function cmdInit() {
       `${PLAN} or ${ISSUES} already exists. Use "status" to resume the audit.`,
     );
   fs.mkdirSync(SCANS, { recursive: true });
+  ignoreScans();
   const date = today();
   fs.writeFileSync(
     PLAN,
@@ -682,7 +745,7 @@ Updated ${date} · no issues yet
 `,
   );
   console.log(
-    `Created ${PLAN}, ${ISSUES} and ${SCANS}/. Next: fill in Profile, add phases with paths, run sync.`,
+    `Created ${PLAN}, ${ISSUES} and ${SCANS}/ (kept out of git by ${IGNORE}). Next: fill in Profile, add phases with paths, run sync.`,
   );
 }
 
@@ -1028,8 +1091,10 @@ function parseFields(input) {
     `^(${ISSUE_FIELDS.join("|")}):[ \\t]?(.*)$`,
     "i",
   );
+  const tracker = fenceTracker();
   for (const line of input.replace(/\r\n/g, "\n").split("\n")) {
-    const m = keyPattern.exec(line);
+    const m = tracker.isOpen() ? null : keyPattern.exec(line);
+    tracker.step(m ? m[2] : line);
     if (m) {
       current = m[1].toLowerCase();
       fields[current] = m[2];
@@ -1037,6 +1102,10 @@ function parseFields(input) {
       fields[current] += `\n${line}`;
     }
   }
+  if (tracker.isOpen())
+    fail(
+      "The issue opens a code block it never closes. Close every ``` or ~~~ block, then try again. Nothing was written.",
+    );
   for (const key of Object.keys(fields))
     fields[key] = fields[key].replace(/^\n+/, "").trimEnd();
   return fields;
@@ -1071,6 +1140,11 @@ Severities: ${SEVERITIES.join(", ")}. Categories: ${CATEGORIES.join(", ")}.`;
   const f = parseFields(readStdin(usage));
   const missing = REQUIRED_FIELDS.filter((k) => !f[k]);
   if (missing.length) fail(`Missing fields: ${missing.join(", ")}\n\n${usage}`);
+  const multiLine = ONE_LINE_FIELDS.filter((k) => f[k]?.includes("\n"));
+  if (multiLine.length)
+    fail(
+      `These fields must fit on one line: ${multiLine.join(", ")}. A line that does not start with a field name continues the field above it. Nothing was written.`,
+    );
   f.severity = f.severity.trim().toLowerCase();
   f.category = f.category.trim().toLowerCase();
   if (!SEVERITIES.includes(f.severity))
@@ -1096,10 +1170,12 @@ Severities: ${SEVERITIES.join(", ")}. Categories: ${CATEGORIES.join(", ")}.`;
   const info = parseIssues(issues);
   if (!info.openRange) fail(`${ISSUES} has no "## Open" section.`);
   const id = `${ID_PREFIX}${String(info.maxId + 1).padStart(3, "0")}`;
+  const [heading, ...body] = renderIssue(id, f);
+  requireSafeMarkdown(body.join("\n"), "The issue");
   const lines = info.lines;
   let end = info.openRange.end;
   while (end > info.openRange.start + 1 && lines[end - 1].trim() === "") end--;
-  lines.splice(end, 0, "", ...renderIssue(id, f));
+  lines.splice(end, 0, "", heading, ...body);
   saveAll(plan, lines.join("\n"));
   console.log(id);
 }
@@ -1117,6 +1193,7 @@ function cmdAppend(args) {
   const [id] = args;
   if (!id) fail("Usage: append <id>  (pipe the text to add on stdin)");
   const text = readStdin("Pipe the text to add on stdin.").trimEnd();
+  requireSafeMarkdown(text, "The text to add");
   const { plan, issues } = loadBoth();
   const info = parseIssues(issues ?? fail(`${ISSUES} does not exist.`));
   const issue = findIssue(info, id);

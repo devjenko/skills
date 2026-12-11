@@ -27,7 +27,7 @@ That is more work than one session can hold, so the audit keeps its state in the
 | --- | --- | --- |
 | `audit/PLAN.md` | Project profile, baseline, research notes, the phases, the fix plan, and one coverage row per file | The script owns the Status line, the phase counts and the Coverage section. You write the rest. |
 | `audit/ISSUES.md` | Every finding (ID, severity, category, location, problem, fix, how to verify), with closed issues kept as one line each | Always through the script |
-| `audit/scans/` | Raw tool output, one file per tool, to grep for any file's leads | You |
+| `audit/scans/` | Raw tool output, one file per tool, to grep for any file's leads. Never committed: `audit/.gitignore` keeps it out of git, because scans can quote secrets. | You |
 
 There are two files because they grow for different reasons and are read by different sessions. Coverage runs to hundreds or thousands of rows. Issues grow on their own. An audit session needs the next few files, and a fix session needs one issue. The script prints exactly that slice, so neither file is ever read whole.
 
@@ -39,7 +39,7 @@ Run it from the project root with Node 18 or later: `node <skill-dir>/scripts/au
 | --- | --- |
 | `audit status` | Start every session with this. Shows progress, the phase table, open Critical and High issues, the Next note, the next files, and whether the tree changed since the last sync. |
 | `audit inventory [--depth 2]` | Counts files by folder and kind, for designing the phases |
-| `audit init` | Creates `audit/PLAN.md`, `audit/ISSUES.md` and `audit/scans/` |
+| `audit init` | Creates `audit/PLAN.md`, `audit/ISSUES.md`, `audit/scans/`, and `audit/.gitignore`, which keeps the scans out of git |
 | `audit sync` | Assigns every file to a phase and rebuilds the coverage rows. Review marks are kept. Run it after changing phases and whenever `status` says the tree changed. |
 | `audit next [n] [--phase P3]` | Lists the unreviewed rows of the current phase, or of the phase given |
 | `audit mark <row>... [--issues CA-004,CA-007] [--note text]` | Marks rows reviewed today and links the issues found in them |
@@ -238,7 +238,7 @@ An audit phase only records problems. It changes no behavior, so finishing a pha
 | --- | --- | --- |
 | Urgent fix | One Critical or High security issue or bug: one root cause | As soon as it is fixed and verified, in the middle of a phase if need be. Do not wait for the Final phase. |
 | Fix batch | One batch from the Fix plan, such as dead code in one area or missing indexes | When the batch is done and every verify command is at least as good as the Baseline |
-| Audit record | `audit/` plus the comment and unused-import cleanups done during review | At the end of every two or three phases, or sooner once the cleanups touch more than about 30 files, and at the end of the Final phase |
+| Audit record | `audit/PLAN.md`, `audit/ISSUES.md` and `audit/.gitignore` (never `audit/scans/`), plus the comment and unused-import cleanups done during review | At the end of every two or three phases, or sooner once the cleanups touch more than about 30 files, and at the end of the Final phase |
 
 Ask the user before each pull request, unless they have said to open them without asking. Then:
 
