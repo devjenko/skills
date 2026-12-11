@@ -42,7 +42,13 @@
 
 ## Writing an issue
 
-Pipe the issue to `audit issue`, one `field: value` per line. A value continues on the lines below its field, so it can hold lists and code blocks.
+Pipe the issue to `audit issue`, one `field: value` per line. A value continues on the lines below its field, so it can hold lists and code blocks. Inside a code block, a line such as `fix: true` stays part of the code.
+
+The script refuses an issue, or text for `append`, that would break ISSUES.md, and writes nothing:
+
+- a code block that is never closed;
+- a Markdown heading (`#` to `######`) outside a code block. Use bold text instead;
+- `title`, `severity`, `category`, `where`, `phase`, `effort` or `approval` running over more than one line.
 
 ```bash
 node <skill-dir>/scripts/audit.mjs issue <<'EOF'
